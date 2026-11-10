@@ -1,5 +1,5 @@
 /* ||  \n
-2026-Nov-06
+2026-Nov-10
 
 With PTT processor. With SGP4 satellite tracking. With SD card file processing. With RTC time via Wifi.
    With Ham4 Super AZ rotator and KR500 EL rotator. With IC-9700 radio CIV control.
@@ -793,6 +793,7 @@ bool LOStimeSet = false;
 
 typedef enum {
   SATSTATE_STARTED,
+  SATSTATE_Waiting,
   SATSTATE_90stoAOS,
   SATSTATE_AOSreached,
   SATSTATE_TCAreached,
@@ -4239,6 +4240,37 @@ void Sat_Tick()
       tickline += " seconds to AOS";
       satFILEmsg += ('\n' + tickline + '\n');
       satHTMLmsg += ("<br />" + tickline + "<br />");
+      currentSatState = SATSTATE_Waiting;
+    }
+    break;
+    case SATSTATE_Waiting:
+    if (unixtime > (AOSunixtime - almostLOS)) // 90 seconds before AOS
+    {
+      tickline = "90 seconds before AOS. Yellow";
+      satFILEmsg += ('\n' + tickline + '\n');
+      satHTMLmsg += ("<br />" + tickline + "<br />");
+      tickline += "<br /><br />";
+      currentSatState = SATSTATE_90stoAOS;
+      AZ_Requested = SatLastMoveAZ = satReqAZ;
+      AZcmdfirststep = true; 
+      neopixels(54); // Yellow.
+    }else{
+      togo = AOSunixtime - unixtime;
+      tominutes = togo / 60;
+      toseconds = togo % 60;
+      if (togo > 70000000)
+      {
+        tominutes = 0;
+        toseconds = 0;
+      }
+
+      tickline = "Orange STARTED - waiting for AOS.<br /><br />";
+      tickline += String(tominutes);
+      tickline += " minutes and ";
+      tickline += String(toseconds);
+      tickline += " seconds to AOS";
+      satFILEmsg += ('\n' + tickline + '\n');
+      satHTMLmsg += ("<br />" + tickline + "<br />");
     }
     break;
     case SATSTATE_90stoAOS:
@@ -4467,7 +4499,7 @@ void Sat_Tick()
   satHTMLmsg += String(satLeftSec);
   satHTMLmsg += " seconds,<br /> or ";
   satHTMLmsg += String(satLeftSec / 60);
-  satHTMLmsg += " minutes and <br />";
+  satHTMLmsg += " minutes<br /> and ";
   satHTMLmsg += String(satLeftSec % 60);
   satHTMLmsg += " seconds";
   satHTMLmsg += "<br /><br />";
@@ -4546,7 +4578,7 @@ void Sat_Tick()
   }
 
   SatGo = false;
-  if (AOSok) { satLeftSec -= SatCycleSeconds; } else { satLeftSec = 0; }
+  if (AOSok && (currentSatState != SATSTATE_Waiting) && (currentSatState != SATSTATE_90stoAOS)) { satLeftSec -= SatCycleSeconds; }
 }
 
 void SatSpeedAdjust(int SatAZ)
@@ -4668,7 +4700,7 @@ void radioMemoDoppler()
   civ.write(radioMemoryWrite, 6);
   delay(30);
 
-  for (int i = 1; i < (dopplerMinutes + 1); i++)
+  for (int i = 1; i < (dopplerMinutes); i++)
   {
     switch (BandMode)
     {
