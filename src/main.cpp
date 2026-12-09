@@ -1,5 +1,5 @@
 /* ||  \n
-2026-Nov-10
+2026-Dec-09
 
 With PTT processor. With SGP4 satellite tracking. With SD card file processing. With RTC time via Wifi.
    With Ham4 Super AZ rotator and KR500 EL rotator. With IC-9700 radio CIV control.
@@ -122,12 +122,13 @@ NOTE all control is now via the serial port and/or web dashboard. No buttons.
   RX - Switch radio to RX mode.
   S - Stop All Rotation. Show disable_rotators state.
   S0 - Show switches state. 83D 0X52H
-  S1 - toggle PTT_disable. Default off.
-  S2 - Toggle disable_rotators. 83D 0X53H
-  S3 - SWR test. RX (UHF) RHCP. Default.
-  S4 - SWR test. RX (UHF) LHCP
-  S5 - SWR test. RX (VHF) RHCP
-  S6 - SWR test. RX (VHF) LHCP
+  S1 - toggle PTT_disable. Default off. Off for SWR test. 83D 0X53H
+  S2 - Toggle disable_rotators. 83D 0X54H
+  S3 - SWR test. UHF RHCP
+  S4 - SWR test. UHF LHCP
+  S5 - SWR test. VHF RHCP
+  S6 - SWR test. VHF LHCP
+  S7 - SWR test OFF.
   S9 - Toggle radioCatOn. Default off.
   SA - Toggle satDisableAutoCycleTime. Default off.
   T - Reset degrees.
@@ -238,12 +239,13 @@ ASCII command quick reference:<br>
 <b>RX</b> - Switch radio to RX mode.<br>
 <b>S</b> - Stop All Rotation. Show rotators state.<br>
 <b>S0</b> - Show switches state.<br>
-<b>S1</b> - toggle PTT_disable. Default off.<br>
+<b>S1</b> - toggle PTT_disable. Default off. Off for SWR test.<br>
 <b>S2</b> - Toggle disable_rotators.<br>
-<b>S3</b> - SWR test. RX (UHF) RHCP. Default.<br>
-<b>S4</b> - SWR test. RX (UHF) LHCP<br>
-<b>S5</b> - SWR test. RX (VHF) RHCP<br>
-<b>S6</b> - SWR test. RX (VHF) LHCP<br>
+<b>S3</b> - SWR test. UHF RHCP.<br>
+<b>S4</b> - SWR test. UHF LHCP<br>
+<b>S5</b> - SWR test. VHF RHCP<br>
+<b>S6</b> - SWR test. VHF LHCP<br>
+<b>S7</b> - SWR test OFF.<br>
 <b>S9</b> - Toggle radioCatOn. Default off.<br>
 <b>SA</b> - Toggle satDisableAutoCycleTime. Default off.<br>
 <b>T</b> - Reset degrees.<br>
@@ -487,8 +489,8 @@ Adafruit_ADS1115 adc;
 #define ELms10degtnt 4050
 
 // PTT processor modes
-#define BandModeSelectVHFforRX 0
-#define BandModeSelectUHFforRX 1
+#define BandModeVHFforRX 0
+#define BandModeUHFforRX 1
 #define BandModeVHFonly 3
 #define BandModeUHFonly 4
 
@@ -753,6 +755,7 @@ typedef enum {
 AutoPolarizationState Auto_polarize = RHCP;
 
 bool PolarizeRight = true;
+bool PrevPolarizeRight = true;
 
 bool compassUseDirection = false;
 int compassFromDeg = 0;
@@ -764,7 +767,8 @@ bool Vsend = false; // Vsend is used for antenna changes and civ frequency updat
 bool radioTXing = false;
 bool radioSideTX = false;
 bool radioSidePTT = false; // Radio PTT handling in progress.
-byte BandMode = BandModeSelectUHFforRX;
+byte BandMode = BandModeUHFforRX;
+byte PrevBandMode = BandModeUHFforRX;
 bool radioSimplex = false;
 
 bool enableTurnnTalk = false;
@@ -957,6 +961,7 @@ uint8_t radioRXHVB[11] = {0XFE, 0XFE, 0XA2, 0XE0, 0X05, 0X00, 0X75, 0X78, 0X45, 
 //uint8_t radioTXHVB[11] = {0XFE, 0XFE, 0XA2, 0XE0, 0X05, 0X00, 0X75, 0X18, 0X45, 0X01, 0XFD}; // 145 787 500 Hz.
 uint8_t radioDUPoffset[9] = {0XFE, 0XFE, 0XA2, 0XE0, 0X0D, 0X00, 0X60, 0X00, 0XFD}; // DUP offset
 uint8_t radioDUPon[7] = {0XFE, 0XFE, 0XA2, 0XE0, 0X0F, 0X11, 0XFD}; // DUP on
+uint8_t radioDUPoff[7] = {0XFE, 0XFE, 0XA2, 0XE0, 0X0F, 0X00, 0XFD}; // DUP off
 
 Preferences preferences;
 
@@ -1303,7 +1308,6 @@ void setup()
   digitalWrite(brakes_opin, pin_off_state);
   digitalWrite(polarize_opin, pin_off_state);
   digitalWrite(ac_power_opin, pin_off_state);
-  BandMode = BandModeSelectUHFforRX;
   digitalWrite(TLVantSel_opin, pin_off_state); //activate for TX on VHF / RX on UHF.
   digitalWrite(pino_amp_Hsend, pin_active_state); //normal HF amp output
   digitalWrite(pino_amp_Vsend, pin_active_state); //normal VHF amp output
@@ -1734,7 +1738,7 @@ void switchBandMode()
 {
   switch (BandMode)
   {
-    case BandModeSelectVHFforRX:
+    case BandModeVHFforRX:
     {
       //activate remote relay
       if (!Vsend)
@@ -1745,7 +1749,7 @@ void switchBandMode()
       }
       break;
     }
-    case BandModeSelectUHFforRX:
+    case BandModeUHFforRX:
     {
       //de-activate remote relay
       if (!Vsend)
@@ -1856,8 +1860,6 @@ void radioTX() // True to (radio)TX without radio PTT down.
     if (radioSimplex)
     {
       civ.write(radioVFOA, 7); // Set to VFO A
-      delay(30);
-      civ.write(radioTXfreq, 11); // Set TX frequency
       delay(30);
       civ.write(radioToTX, 8); // Set to TX mode
       delay(10);
@@ -3257,7 +3259,7 @@ void rotate_el_up() // Function to Rotate Elevation Up
     if (PolarizeRight) // Relay not on. RHCP is default.
     {
       digitalWrite(polarize_opin, pin_active_state); // Left hand polarization going up;
-      PolarizeRight = false;
+      PolarizeRight = PrevPolarizeRight = false;
     }
   }
 
@@ -3266,7 +3268,7 @@ void rotate_el_up() // Function to Rotate Elevation Up
     if (!PolarizeRight) // Relay not on. RHCP is default.
     {
       digitalWrite(polarize_opin, pin_off_state); // Right hand polarization going up;
-      PolarizeRight = true;
+      PolarizeRight = PrevPolarizeRight = true;
     }
   }
 
@@ -3321,7 +3323,7 @@ void rotate_el_down()  // Function to Rotate Elevation Down
     if (PolarizeRight) // Relay not on. RHCP is default.
     {
       digitalWrite(polarize_opin, pin_active_state); // Left hand polarization going up;
-      PolarizeRight = false;
+      PolarizeRight = PrevPolarizeRight = false;
     }
   }
 
@@ -3330,7 +3332,7 @@ void rotate_el_down()  // Function to Rotate Elevation Down
     if (!PolarizeRight) // Relay not on. RHCP is default.
     {
       digitalWrite(polarize_opin, pin_off_state); // Right hand polarization going up;
-      PolarizeRight = true;
+      PolarizeRight = PrevPolarizeRight = true;
     }
   }
 
@@ -3491,13 +3493,13 @@ void one_second()
         dopplerTimeCounter = 0;
         switch (BandMode)
         {
-          case BandModeSelectUHFforRX:
+          case BandModeUHFforRX:
           {
             TXdopplerFreq = TXdopplerFreq + dopplerDelta;
             RXdopplerFreq = RXdopplerFreq - dopplerUhfDelta;
             break;
           }
-          case BandModeSelectVHFforRX:
+          case BandModeVHFforRX:
           {
             TXdopplerFreq = TXdopplerFreq + dopplerUhfDelta;
             RXdopplerFreq = RXdopplerFreq - dopplerDelta;
@@ -4704,13 +4706,13 @@ void radioMemoDoppler()
   {
     switch (BandMode)
     {
-      case BandModeSelectUHFforRX:
+      case BandModeUHFforRX:
       {
         TXdopplerFreq += DopplerPerMinute;
         RXdopplerFreq -= DopplerUhfPerMinute;
         break;
       }
-      case BandModeSelectVHFforRX:
+      case BandModeVHFforRX:
       {
         TXdopplerFreq += DopplerUhfPerMinute;
         RXdopplerFreq -= DopplerPerMinute;
@@ -4782,8 +4784,12 @@ void radioSetSimplex()
   civ.write(radioDispOff, 10);
   delay(40);
   civ.write(radioSimplexOn, 7);
-  delay(40);
+  delay(60);
   civ.write(radioAttenuatorOff, 7);
+  delay(60);
+  civ.write(radioPreampOff, 8);
+  delay(60);
+  civ.write(radioDUPoff, 7);
   delay(40);
 
   dashbnserialmsg += "Radio Mode set to SIMPLEX";
@@ -5297,13 +5303,13 @@ void setStartDopplerFrequencies()
 {
   switch (BandMode)
   {
-    case BandModeSelectUHFforRX:
+    case BandModeUHFforRX:
     {
       TXdopplerFreq = TXcenterFreq - (dopplerRange / 2);
       RXdopplerFreq = RXcenterFreq + (dopplerUhfRange / 2);
       break;
     }
-    case BandModeSelectVHFforRX:
+    case BandModeVHFforRX:
     {
       TXdopplerFreq = TXcenterFreq - (dopplerUhfRange / 2);
       RXdopplerFreq = RXcenterFreq + (dopplerRange / 2);
@@ -5330,13 +5336,13 @@ void setStopDopplerFrequencies()
 {
   switch (BandMode)
   {
-    case BandModeSelectUHFforRX:
+    case BandModeUHFforRX:
     {
       TXdopplerFreq = TXcenterFreq + (dopplerRange / 2);
       RXdopplerFreq = RXcenterFreq - (dopplerUhfRange / 2);
       break;
     }
-    case BandModeSelectVHFforRX:
+    case BandModeVHFforRX:
     {
       TXdopplerFreq = TXcenterFreq + (dopplerUhfRange / 2);
       RXdopplerFreq = RXcenterFreq - (dopplerRange / 2);
@@ -5794,13 +5800,13 @@ void cmdhandler()  // Command Handler Function
             dashbnserialmsg += "D0? cmd<br />";
             switch (BandMode)
             {
-              case BandModeSelectUHFforRX:
+              case BandModeUHFforRX:
               {
                 TXdopplerFreq = TXdopplerFreq + dopplerDelta;
                 RXdopplerFreq = RXdopplerFreq - dopplerUhfDelta;
                 break;
               }
-              case BandModeSelectVHFforRX:
+              case BandModeVHFforRX:
               {
                 TXdopplerFreq = TXdopplerFreq + dopplerUhfDelta;
                 RXdopplerFreq = RXdopplerFreq - dopplerDelta;
@@ -6424,7 +6430,7 @@ void cmdhandler()  // Command Handler Function
             dashbnserialmsg += "LHCP";
 
             digitalWrite(polarize_opin, pin_active_state); // Left hand polarization
-            PolarizeRight = false;
+            PolarizeRight = PrevPolarizeRight = false;
           break;
 
           case 80: // PP wifi password. e.g. PP *ionosphere1* (20 chars max.)
@@ -6445,7 +6451,7 @@ void cmdhandler()  // Command Handler Function
             dashbnserialmsg += "RHCP";
 
             digitalWrite(polarize_opin, pin_off_state); // Right hand polarization
-            PolarizeRight = true;
+            PolarizeRight = PrevPolarizeRight = true;
           break;
 
           case 83: // PS wifi SSID e.g. PS ZS6PEG1 (10 chars max.)
@@ -6577,35 +6583,57 @@ void cmdhandler()  // Command Handler Function
             break;
           case 51: // S3 - SWR test. RX (UHF) RHCP. Default.
             dashbnserialmsg += "S3? cmd<br />";
-            BandMode = BandModeSelectUHFforRX;
+            BandMode = BandModeUHFonly;
             switchBandMode();
             digitalWrite(polarize_opin, pin_off_state); // Right hand polarization.
+            digitalWrite(pino_amp_Vsend, pin_active_state); // Amp is off with 0v on gate.
             PolarizeRight = true;
-            dashbnserialmsg += "Band mode set to RX on UHF for SWR test. RHCP";
+            dashbnserialmsg += "Band mode set to UHF for SWR test. RHCP";
            break;
           case 52: // S4 - SWR test. RX (UHF) LHCP
             dashbnserialmsg += "S4? cmd<br />";
-            BandMode = BandModeSelectUHFforRX;
+            BandMode = BandModeUHFonly;
             switchBandMode();
             digitalWrite(polarize_opin, pin_active_state); // Left hand polarization.
+            digitalWrite(pino_amp_Vsend, pin_active_state); // Amp is off with 0v on gate.
             PolarizeRight = false;
-            dashbnserialmsg += "Band mode set to RX on UHF for SWR test. LHCP";
+            dashbnserialmsg += "Band mode set to UHF for SWR test. LHCP";
             break;
           case 53: // S5 - SWR test. RX (VHF) RHCP
             dashbnserialmsg += "S5? cmd<br />";
-            BandMode = BandModeSelectVHFforRX;
+            BandMode = BandModeVHFonly;
             switchBandMode();
             digitalWrite(polarize_opin, pin_off_state); // Right hand polarization.
+            digitalWrite(pino_amp_Vsend, pin_off_state); // Amp is on.
             PolarizeRight = true;
-            dashbnserialmsg += "Band mode set to RX on VHF for SWR test. RHCP";
+            dashbnserialmsg += "Band mode set to VHF for SWR test. RHCP";
             break;
           case 54: // S6 - SWR test. RX (VHF) LHCP
             dashbnserialmsg += "S6? cmd<br />";
-            BandMode = BandModeSelectVHFforRX;
+            BandMode = BandModeVHFonly;
             switchBandMode();
             digitalWrite(polarize_opin, pin_active_state); // Left hand polarization.
+            digitalWrite(pino_amp_Vsend, pin_off_state); // Amp is on.
             PolarizeRight = false;
-            dashbnserialmsg += "Band mode set to RX on VHF for SWR test. LHCP";
+            dashbnserialmsg += "Band mode set to VHF for SWR test. LHCP";
+            break;
+          case 55: // S7 - SWR test OFF
+            dashbnserialmsg += "S7? cmd<br />";
+            BandMode = PrevBandMode;
+            switchBandMode();
+
+            if (PrevPolarizeRight)
+            {
+              digitalWrite(polarize_opin, pin_off_state); // Right hand polarization.
+              PolarizeRight = true;
+            }
+            else
+            {
+              digitalWrite(polarize_opin, pin_active_state); // Left hand polarization.
+              PolarizeRight = false;
+            }
+            digitalWrite(pino_amp_Vsend, pin_active_state); // Amp is off with 0v on gate.
+            dashbnserialmsg += "SWR test OFF / reset.";
             break;
           case 57: // S9 - Toggle radioCatOn switch
             dashbnserialmsg += "S9? cmd<br />";
@@ -6676,7 +6704,7 @@ void cmdhandler()  // Command Handler Function
           break;
           case 55: //T7
             dashbnserialmsg += "T7? cmd<br />";
-            BandMode = BandModeSelectUHFforRX;
+            BandMode = BandModeVHFonly;
             switchBandMode();
           break;
           case 56: //T8
@@ -6722,7 +6750,7 @@ void cmdhandler()  // Command Handler Function
             digitalWrite(rotate_down_opin, pin_off_state);
             digitalWrite(polarize_opin, pin_off_state);
             digitalWrite(brakes_opin, pin_off_state);
-            BandMode = BandModeSelectUHFforRX;
+            BandMode = BandModeUHFforRX;
             switchBandMode();
           break;
         }
@@ -6808,25 +6836,25 @@ void cmdhandler()  // Command Handler Function
         {
           case 49: //1
             dashbnserialmsg += "Y1? cmd<br />";
-            BandMode = BandModeSelectUHFforRX;
+            BandMode = PrevBandMode = BandModeUHFforRX;
             switchBandMode();
-            dashbnserialmsg += "BandMode set to BandModeSelectUHF. Relay normally off to RX on UHF.";
+            dashbnserialmsg += "BandMode set to BandModeRXUHF. Relay normally off to RX on UHF.";
           break;
           case 50: //2
             dashbnserialmsg += "Y2? cmd<br />";
-            BandMode = BandModeSelectVHFforRX;
+            BandMode = PrevBandMode = BandModeVHFforRX;
             switchBandMode();
-            dashbnserialmsg += "BandMode set to BandModeSelectVHF. Relay normally on to RX on VHF.";
+            dashbnserialmsg += "BandMode set to BandModeRXVHF. Relay normally on to RX on VHF.";
           break; 
           case 51: //3
             dashbnserialmsg += "Y3? cmd<br />";
-            BandMode = BandModeVHFonly;
+            BandMode = PrevBandMode = BandModeVHFonly;
             switchBandMode();
             dashbnserialmsg += "BandMode set to BandModeVHFonly. Relay always on.";
           break;
           case 52: //4
             dashbnserialmsg += "Y4? cmd<br />";
-            BandMode = BandModeUHFonly;
+            BandMode = PrevBandMode = BandModeUHFonly;
             switchBandMode();
             dashbnserialmsg += "BandMode set to BandModeUHFonly. Relay always off.";
           break;          
@@ -6834,13 +6862,40 @@ void cmdhandler()  // Command Handler Function
         break;
       }else{
         dashbnserialmsg += "Y? cmd<br />";
+
+        switch (BandMode)
+        {
+          case BandModeVHFforRX:
+          {
+            //activate remote relay
+            dashbnserialmsg += "BandMode set to BandModeRXVHF.<br /> Relay normally on to RX on VHF.<br />";
+            break;
+          }
+          case BandModeUHFforRX:
+          {
+            //de-activate remote relay
+            dashbnserialmsg += "BandMode set to BandModeRXUHF.<br /> Relay normally off to RX on UHF.<br />";
+            break;
+          }
+          case BandModeVHFonly:
+          {
+            //always use vhf antenna = relay in
+            dashbnserialmsg += "BandMode set to BandModeVHFonly.<br /> Relay always on.<br />";
+            break;
+          }
+          case BandModeUHFonly:
+          {
+            //always use UHF antenna = relay out
+            dashbnserialmsg += "BandMode set to BandModeUHFonly.<br /> Relay always off.<br />";        
+            break;
+          }
+        }
+
+        dashbnserialmsg +=  '\n' + "VSend Status is ";
+        dashbnserialmsg += (Vsend ? "TX." : "RX.") +'\n'; 
+        dashbnserialmsg += "HSend Status is ";
+        dashbnserialmsg += Hsend ? "TX." : "RX.";
       }
-
-      dashbnserialmsg +=  '\n' + "VSend Status is ";
-      dashbnserialmsg += (Vsend ? "TX." : "RX.") +'\n'; 
-      dashbnserialmsg += "HSend Status is ";
-      dashbnserialmsg += Hsend ? "TX." : "RX.";
-
       break;
 
   }
