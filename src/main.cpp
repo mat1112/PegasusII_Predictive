@@ -1,5 +1,5 @@
 /* ||  \n
-2026-Dec-09
+2026-Dec-17
 
 With PTT processor. With SGP4 satellite tracking. With SD card file processing. With RTC time via Wifi.
    With Ham4 Super AZ rotator and KR500 EL rotator. With IC-9700 radio CIV control.
@@ -2020,7 +2020,6 @@ void cmdDashboardOut(String response)
   if (!dashboardison) { return; }
   String temp = response;
 
-  temp.replace("\r\n", "<br>");
   temp.replace("\n", "<br>");
 
   String tosend = "CMD_RESPONSE" + temp;
@@ -6144,8 +6143,8 @@ void cmdhandler()  // Command Handler Function
             dashbnserialmsg += "ELnonLinear is ";
             dashbnserialmsg += (ELnonLinear ? "ON" : "OFF");
             Calculate_EL_Mapped_Degrees();
-            dashbnserialmsg += "\nEL Mapped Degrees is " + String(EL_Mapped_Degrees);
-            dashbnserialmsg += "\nEL ADC is " + String(EL_current_ADC);
+            dashbnserialmsg += "<br />EL Mapped Degrees is " + String(EL_Mapped_Degrees);
+            dashbnserialmsg += "<br />EL ADC is " + String(EL_current_ADC);
           }
           break;
         }
@@ -6232,9 +6231,9 @@ void cmdhandler()  // Command Handler Function
         dashbnserialmsg += "H? cmd<br />";
       }
       
-      dashbnserialmsg += "\n";
-      dashbnserialmsg += (NorthOverride + "voltage = " + String(SH4_North_ADC) + '\n');
-      dashbnserialmsg += (NorthOverride + "degrees internal = " + String(SH4InternalNdegrees) + '\n');
+      dashbnserialmsg += "<br />";
+      dashbnserialmsg += (NorthOverride + "voltage = " + String(SH4_North_ADC) + "<br />");
+      dashbnserialmsg += (NorthOverride + "degrees internal = " + String(SH4InternalNdegrees) + "<br />");
       dashbnserialmsg += (NorthOverride + "degrees delta = " + String(SH4IntNdegDelta));
 
       break;
@@ -6250,9 +6249,9 @@ void cmdhandler()  // Command Handler Function
         dashbnserialmsg += "I? cmd<br />"; 
         dashbnserialmsg += "AC power is ";
         dashbnserialmsg += (powerOn ? "ON " : "OFF ");
-        dashbnserialmsg += "\nDelay up count = ";
+        dashbnserialmsg += "<br />Delay up count = ";
         dashbnserialmsg += String(powerDelay);
-        dashbnserialmsg += '\n';     
+        dashbnserialmsg += "<br />";     
       }
 
       break;
@@ -6290,7 +6289,7 @@ void cmdhandler()  // Command Handler Function
       if (cmdbuffer_index == 1)
       {
         dashbnserialmsg += "M? cmd<br />";
-        dashbnserialmsg += "LoopTaskStackSize = " + String(getArduinoLoopTaskStackSize()) +'\n';
+        dashbnserialmsg += "LoopTaskStackSize = " + String(getArduinoLoopTaskStackSize()) + "<br />";
         // Check integrity of all heaps
         dashbnserialmsg += "biggest free heap block: " + String(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
 
@@ -6535,13 +6534,13 @@ void cmdhandler()  // Command Handler Function
         {
           case 48: // S0 - Switches status.
             dashbnserialmsg += "S0? cmd<br />";
-            dashbnserialmsg += "\nRotators are ";
+            dashbnserialmsg += "<br />Rotators are ";
             dashbnserialmsg += (disable_rotators ? Off : On);
-            dashbnserialmsg += "\nPTT interupts are ";
+            dashbnserialmsg += "<br />PTT interupts are ";
             dashbnserialmsg += disable_ptt ? Off : On;
-            dashbnserialmsg += "\nradioCatOn is ";
+            dashbnserialmsg += "<br />radioCatOn is ";
             radioCatOn ? dashbnserialmsg += "YES ON" : dashbnserialmsg += "NO OFF";
-            dashbnserialmsg += "\nsatDisableAutoCycleTime is ";
+            dashbnserialmsg += "<br />satDisableAutoCycleTime is ";
             satDisableAutoCycleTime ? dashbnserialmsg += "Constant" : dashbnserialmsg += "NO OFF";
             break;
           case 49: // S1 - toggle PTT_disable. Default off.
@@ -6552,13 +6551,13 @@ void cmdhandler()  // Command Handler Function
             }else{
               disable_ptt = true;
             }
-            dashbnserialmsg += "\nRotators are ";
+            dashbnserialmsg += "<br />Rotators are ";
             dashbnserialmsg += (disable_rotators ? Off : On);
-            dashbnserialmsg += "\nPTT interupts are ";
+            dashbnserialmsg += "<br />PTT interupts are ";
             dashbnserialmsg += disable_ptt ? Off : On;
-            dashbnserialmsg += "\nradioCatOn is ";
+            dashbnserialmsg += "<br />radioCatOn is ";
             radioCatOn ? dashbnserialmsg += "YES ON" : dashbnserialmsg += "NO OFF";
-            dashbnserialmsg += "\nsatDisableAutoCycleTime is ";
+            dashbnserialmsg += "<br />satDisableAutoCycleTime is ";
             satDisableAutoCycleTime ? dashbnserialmsg += "Constant" : dashbnserialmsg += "NO OFF";            
             break;
           case 50: // S2 - toggle rotator enable/disable
@@ -6572,13 +6571,13 @@ void cmdhandler()  // Command Handler Function
             }else{
               disable_rotators = true;
             }
-            dashbnserialmsg += "\nRotators are ";
+            dashbnserialmsg += "<br />Rotators are ";
             dashbnserialmsg += (disable_rotators ? Off : On);
-            dashbnserialmsg += "\nPTT interupts are ";
+            dashbnserialmsg += "<br />PTT interupts are ";
             dashbnserialmsg += disable_ptt ? Off : On;
-            dashbnserialmsg += "\nradioCatOn is ";
+            dashbnserialmsg += "<br />radioCatOn is ";
             radioCatOn ? dashbnserialmsg += "YES ON" : dashbnserialmsg += "NO OFF";
-            dashbnserialmsg += "\nsatDisableAutoCycleTime is ";
+            dashbnserialmsg += "<br />satDisableAutoCycleTime is ";
             satDisableAutoCycleTime ? dashbnserialmsg += "Constant" : dashbnserialmsg += "NO OFF";
             break;
           case 51: // S3 - SWR test. RX (UHF) RHCP. Default.
@@ -6643,24 +6642,24 @@ void cmdhandler()  // Command Handler Function
             }else{
               radioCatOn = true;
             }
-            dashbnserialmsg += "\nRotators are ";
+            dashbnserialmsg += "<br />Rotators are ";
             dashbnserialmsg += (disable_rotators ? Off : On);
-            dashbnserialmsg += "\nPTT interupts are ";
+            dashbnserialmsg += "<br />PTT interupts are ";
             dashbnserialmsg += disable_ptt ? Off : On;
-            dashbnserialmsg += "\nradioCatOn is ";
+            dashbnserialmsg += "<br />radioCatOn is ";
             radioCatOn ? dashbnserialmsg += "YES ON" : dashbnserialmsg += "NO OFF";
-            dashbnserialmsg += "\nsatDisableAutoCycleTime is ";
+            dashbnserialmsg += "<br />satDisableAutoCycleTime is ";
             satDisableAutoCycleTime ? dashbnserialmsg += "Constant" : dashbnserialmsg += "NO OFF";          
             break;
           case 65: // Sa - Toggle satDisableAutoCycleTime switch
             satDisableAutoCycleTime = !satDisableAutoCycleTime;
-            dashbnserialmsg += "\nRotators are ";
+            dashbnserialmsg += "<br />Rotators are ";
             dashbnserialmsg += (disable_rotators ? Off : On);
-            dashbnserialmsg += "\nPTT interupts are ";
+            dashbnserialmsg += "<br />PTT interupts are ";
             dashbnserialmsg += disable_ptt ? Off : On;
-            dashbnserialmsg += "\nradioCatOn is ";
+            dashbnserialmsg += "<br />radioCatOn is ";
             radioCatOn ? dashbnserialmsg += "YES ON" : dashbnserialmsg += "NO OFF";
-            dashbnserialmsg += "\nsatDisableAutoCycleTime is ";
+            dashbnserialmsg += "<br />satDisableAutoCycleTime is ";
             satDisableAutoCycleTime ? dashbnserialmsg += "Constant" : dashbnserialmsg += "NO OFF";
               break;
         }
@@ -6795,8 +6794,8 @@ void cmdhandler()  // Command Handler Function
       compassToDeg = GetCmdStringInt(5, 3);
       getShortestTurn();
       dashbnserialmsg += "Direction is ";
-      dashbnserialmsg += (compassUseDirection ? Right : Left) +'\n';
-      dashbnserialmsg += " Distance is ";
+      dashbnserialmsg += (compassUseDirection ? Right : Left);
+      dashbnserialmsg += "<br />Distance is ";
       dashbnserialmsg += compassDirectionDistance;
       break;
           
@@ -6891,16 +6890,15 @@ void cmdhandler()  // Command Handler Function
           }
         }
 
-        dashbnserialmsg +=  '\n' + "VSend Status is ";
-        dashbnserialmsg += (Vsend ? "TX." : "RX.") +'\n'; 
-        dashbnserialmsg += "HSend Status is ";
+        dashbnserialmsg += "<br />VSend Status is ";
+        dashbnserialmsg += Vsend ? "TX." : "RX."; 
+        dashbnserialmsg += "<br />HSend Status is ";
         dashbnserialmsg += Hsend ? "TX." : "RX.";
       }
       break;
 
   }
   dashbnserialmsg += "<br />";
-  dashbnserialmsg += '\n';
   resetCMDbuffer();
   cmdexecuting = false;
 }
