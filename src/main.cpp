@@ -1,5 +1,5 @@
 /* ||  \n
-2026-Dec-17
+2026-Dec-20
 
 With PTT processor. With SGP4 satellite tracking. With SD card file processing. With RTC time via Wifi.
    With Ham4 Super AZ rotator and KR500 EL rotator. With IC-9700 radio CIV control.
@@ -701,7 +701,7 @@ void PTT_handler();
 void BCDarrayFromInt(int value, uint8_t* bcdArray, int arraySize);
 void radioUpdateDoppler();
 void radioMemoDoppler();
-void radioSetSimplex();
+void radioSetSimplex(bool on);
 void check_civ();
 void radioRX();
 void radioTX();
@@ -1777,115 +1777,119 @@ void switchBandMode()
 
 void radioRX()
 {
+  if (!radioCatOn) { return; } // If CAT is off, do nothing.
+
   if (monitorTX)
   {
     monitorTX = false;
     monitor_events.send("RXTX_STATE:RX", "message", millis());
   }
 
-  if (radioCatOn && !radioSidePTT)
+  if (radioSimplex)
   {
-    if (radioSimplex)
-    {
-      civ.write(radioToRX, 8); // Set to RX mode
-      delay(30);
-      civ.write(radioVFOA, 7); // Set to VFO A
-      delay(30);
-      civ.write(radioRXfreq, 11); // Set RX frequency
-      delay(30);
-    }else{
-      civ.write(radioToRX, 8); // Set to RX mode
-      delay(30);
-      civ.write(radioMainVFO, 7); // Set to Main VFO
-      delay(30);
-      civ.write(radioRXfreq, 11); // Set RX frequency
-      delay(30);
-      civ.write(radioAttenuatorOff, 7); // Set 10dB gain off
-      delay(30);
-      civ.write(radioMaxRXGain, 8); // Set RX gain to maximum
-      delay(10);
-    }
-
-    Vsend = false; // Vsend is used for antenna changes and civ frequency updates.
-
-    // Antenna control.
-    digitalWrite(pino_amp_Vsend, pin_active_state); // Amp is off with 0v on gate.
-    // Antenna selection mode.
-    switchBandMode();
-
-    ptt_rotators_state(); // Start turn measurement
-
-    neopixels(lastMatrixColor); // Restore previous color
-
-    AZ_Old = AZtt_Old;
-    if (!talknturningAZ)
-    {
-      delay(MotorSettleDelay);
-      get_AZ_North_Degrees(); // Where are we now?
-      AZ_Old = AZ_External_Degrees;
-    }
-
-    ptt_rotators_state();
-
-    logAZTurnnTalk("Radio now RX", true);
-    logELTurnnTalk("Radio now RX", true);
-    logAZrotator("Radio now RX", true);
-    logELrotator("Radio now RX", true);
+    civ.write(radioVFOA, 7); // Set to VFO A
+    delay(30);
+    civ.write(radioRXfreq, 11); // Set RX frequency
+    delay(30);
+  }else{
+    civ.write(radioMainVFO, 7); // Set to Main VFO
+    delay(30);
+    civ.write(radioAttenuatorOff, 7); // Set 10dB gain off
+    delay(30);
+    civ.write(radioMaxRXGain, 8); // Set RX gain to maximum
+    delay(30);
+    civ.write(radioPreampOn, 8);
+    delay(30);
   }
+
+  if (!radioSidePTT)
+  {
+    civ.write(radioToRX, 8); // Set to RX mode
+    delay(30);
+  }
+
+  Vsend = false; // Vsend is used for antenna changes and civ frequency updates.
+
+  // Antenna control.
+  digitalWrite(pino_amp_Vsend, pin_active_state); // Amp is off with 0v on gate.
+  // Antenna selection mode.
+  switchBandMode();
+
+  ptt_rotators_state(); // Start turn measurement
+
+  neopixels(lastMatrixColor); // Restore previous color
+
+  AZ_Old = AZtt_Old;
+  if (!talknturningAZ)
+  {
+    delay(MotorSettleDelay);
+    get_AZ_North_Degrees(); // Where are we now?
+    AZ_Old = AZ_External_Degrees;
+  }
+
+  ptt_rotators_state();
+
+  logAZTurnnTalk("Radio now RX", true);
+  logELTurnnTalk("Radio now RX", true);
+  logAZrotator("Radio now RX", true);
+  logELrotator("Radio now RX", true);
+
+  radioSidePTT = false;
 }
 
 void radioTX() // True to (radio)TX without radio PTT down.
 {
+  if (!radioCatOn) { return; } // If CAT is off, do nothing.
+
   if (!monitorTX)
   {
     monitorTX = true;
     monitor_events.send("RXTX_STATE:TX", "message", millis());
   }
 
-  if (radioCatOn && !radioSidePTT)
+  logAZTurnnTalk("Radio now TX", true);
+  logELTurnnTalk("Radio now TX", true);
+  logAZrotator("Radio now TX", true);
+  logELrotator("Radio now TX", true);
+
+  Vsend = true; // Vsend is used for antenna changes and civ frequency updates.
+  Hsend = false;
+
+  // Antenna control.
+  digitalWrite(pino_amp_Vsend, pin_off_state); // Amp on with positive on gate.
+  // Antenna selection mode.
+  switchBandMode();
+
+  if (radioSimplex)
   {
-    logAZTurnnTalk("Radio now TX", true);
-    logELTurnnTalk("Radio now TX", true);
-    logAZrotator("Radio now TX", true);
-    logELrotator("Radio now TX", true);
-
-    Vsend = true; // Vsend is used for antenna changes and civ frequency updates.
-    Hsend = false;
-
-    // Antenna control.
-    digitalWrite(pino_amp_Vsend, pin_off_state); // Amp on with positive on gate.
-    // Antenna selection mode.
-    switchBandMode();
-
-    if (radioSimplex)
-    {
-      civ.write(radioVFOA, 7); // Set to VFO A
-      delay(30);
-      civ.write(radioToTX, 8); // Set to TX mode
-      delay(10);
-    }else{
-      civ.write(radioMainVFO, 7); // Set to Main VFO
-      delay(30);
-      civ.write(radio10dbAttenuator, 7); // Set 10dB -gain
-      delay(30);
-      civ.write(radioMinRXGain, 7); // Set RX gain to minimum
-      delay(30);
-      civ.write(radioSubVFO, 7); // Set to Sub VFO
-      delay(30);
-      civ.write(radioTXfreq, 11); // Set TX frequency
-      delay(30);
-      civ.write(radioToTX, 8); // Set to TX mode
-      delay(10);
-    }
-
-    ptt_rotators_state(); // Stop turn measurement
-
-    neopixels(49); // RED for PTT TX
-
-    AZtt_Requested = AZ_Requested;
-    AZtt_Old = AZ_Old;
-    AZtt_Distance = 0;
+    civ.write(radioVFOA, 7); // Set to VFO A
+    delay(30);
+    civ.write(radioTXfreq, 11); // Set TX frequency
+    delay(30);
+  }else{
+    civ.write(radioMainVFO, 7); // Set to Main VFO
+    delay(30);
+    civ.write(radio10dbAttenuator, 7); // Set 10dB -gain
+    delay(30);
+    civ.write(radioMinRXGain, 7); // Set RX gain to minimum
+    delay(30);
+    civ.write(radioPreampOff, 8); // Set Preamp off
+    delay(30);
   }
+
+  if (!radioSidePTT)
+  {
+    civ.write(radioToRX, 8); // Set to RX mode
+    delay(30);
+  }
+
+  ptt_rotators_state(); // Stop turn measurement
+
+  neopixels(49); // RED for PTT TX
+
+  AZtt_Requested = AZ_Requested;
+  AZtt_Old = AZ_Old;
+  AZtt_Distance = 0;
 }
 
 void PTT_handler()
@@ -1905,7 +1909,6 @@ void PTT_handler()
     {
       radioTX();
     }else{
-      radioSidePTT = false;
       radioRX();
     }
   }
@@ -4665,19 +4668,19 @@ void radioUpdateDoppler()
   {
     if (radioSimplex)
     {
-      civ.write(radioAVFO, 7);
-      delay(30);
       civ.write(radioRXfreq, 11);
       delay(30);
+      civ.write(radioAVFO, 7);
+      delay(30);
     }else{
+      civ.write(radioSubVFO, 7);
+      delay(30);
+      civ.write(radioTXfreq, 11);
+      delay(30);
       civ.write(radioMainVFO, 7);
       delay(30);
       civ.write(radioRXfreq, 11);
       delay(30);
-      civ.write(radioSubVFO, 7);
-      delay(30);
-      civ.write(radioTXfreq, 11);
-      delay(10);
     }
   }
 }
@@ -4762,26 +4765,26 @@ void radioMemoDoppler()
   delay(30);
 }
 
-void radioSetSimplex()
+void radioSetSimplex(bool on)
 {
-  if (radioSimplex)
+  if (radioSimplex && !on)
   {
     radioSimplex = false;
     dashbnserialmsg += "Radio Mode SIMPLEX OFF";
     return;
   }
   civ.write(radioSAToff, 8);
-  delay(40);
+  delay(50);
   civ.write(radioDualWatchOff, 8);
-  delay(40);
+  delay(50);
   civ.write(radioSubMuteUSBoff, 9);
-  delay(40);
+  delay(50);
   civ.write(radioSubMuteLanOff, 9);
-  delay(40);
+  delay(50);
   civ.write(radioSubSpeakerOff, 9);
-  delay(40);
+  delay(50);
   civ.write(radioDispOff, 10);
-  delay(40);
+  delay(50);
   civ.write(radioSimplexOn, 7);
   delay(60);
   civ.write(radioAttenuatorOff, 7);
@@ -4789,7 +4792,7 @@ void radioSetSimplex()
   civ.write(radioPreampOff, 8);
   delay(60);
   civ.write(radioDUPoff, 7);
-  delay(40);
+  delay(50);
 
   dashbnserialmsg += "Radio Mode set to SIMPLEX";
   radioSimplex = true;
@@ -5941,35 +5944,41 @@ void cmdhandler()  // Command Handler Function
                 delay(50);
               }else{
                 civ.write(radioDualWatchOn,8);
-                delay(30);
+                delay(50);
                 civ.write(radioSATon, 8);
-                delay(30);
+                delay(50);
                 civ.write(radioMaxSqlSubAudio, 8);
-                delay(30);
+                delay(50);
                 civ.write(radioSubSpeakerOff, 9);
-                delay(30);
+                delay(50);
                 civ.write(radioSubMuteUSB, 9);
-                delay(30);
+                delay(50);
                 civ.write(radioSubMuteLan, 9);
-                delay(30);
+                delay(50);
                 civ.write(radioACCafMain, 9);
-                delay(30);
+                delay(50);
                 civ.write(radioDispRX, 10);
-                delay(30);
+                delay(50);
                 civ.write(radioRecBoth, 10);
                 delay(50);
 
-                civ.write(radioMainVFO, 7);
-                delay(30);
-                civ.write(radioRXfreq, 11);
-                delay(30);
                 civ.write(radioSubVFO, 7);
-                delay(30);
+                delay(50);
                 civ.write(radioTXfreq, 11);
-                delay(30);
+                delay(50);
                 civ.write(radio10dbAttenuator, 7);
-                delay(30);
+                delay(50);
                 civ.write(radioMinRXGain, 8);
+                delay(50);
+                civ.write(radioMainVFO, 7);
+                delay(50);
+                civ.write(radioRXfreq, 11);
+                delay(50);
+                civ.write(radioAttenuatorOff, 7);
+                delay(50);
+                civ.write(radioMaxRXGain, 8);
+                delay(50);
+                civ.write(radioPreampOn, 8);
                 delay(50);
               }
 
@@ -5999,7 +6008,7 @@ void cmdhandler()  // Command Handler Function
             dashbnserialmsg += "D8? cmd<br />";
             if (radioCatOn)
             {
-              radioSetSimplex();
+              radioSetSimplex(false);
             }else{
               dashbnserialmsg += "Turn on the radioCatOn switch FIRST!";
             }
@@ -6080,7 +6089,7 @@ void cmdhandler()  // Command Handler Function
           case 68: // DD - Highveld repeater
           {
             dashbnserialmsg += "DD? cmd<br />";
-            radioSetSimplex();
+            radioSetSimplex(true);
             civ.write(radioRXHVB, 11);
             delay(40);
             civ.write(radioDUPoffset, 9);
