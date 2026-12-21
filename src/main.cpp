@@ -1,5 +1,5 @@
 /* ||  \n
-2026-Dec-20
+2026-Dec-21
 
 With PTT processor. With SGP4 satellite tracking. With SD card file processing. With RTC time via Wifi.
    With Ham4 Super AZ rotator and KR500 EL rotator. With IC-9700 radio CIV control.
@@ -86,6 +86,7 @@ NOTE all control is now via the serial port and/or web dashboard. No buttons.
   DBn - Dashboard 1=ON/OFF
   DC - Memorize the Radio Doppler frequencies
   DD - Highveld repeater
+  DE - Get/Set TSQL tone. 0 is off. Persisted after power off. Not for Simplex. e.g. DE 67.
   E - Stop the Elevation Rotation. 69D 0X45H
   E2 - Elevate to E2XXX
   E3 - Set EL Linear measurement. Persisted after power off.
@@ -201,6 +202,7 @@ ASCII command quick reference:<br>
 <b>DBn</b> - Dashboard 1=ON/OFF<br><br>
 <b>DC</b> - Memorize the Radio Doppler frequencies<br>
 <b>DD</b> - Highveld repeater.<br>
+<b>DE</b> - Get/Set TSQL tone. 0 is off. e.g. DE 67<br> Persisted after power off. Not for Simplex.<br>
 <b>E</b> - Stop the Elevation Rotation.<br>
 <b>E2</b> - Elevate to E2XXX<br>
 <b>E3</b> - Set EL Linear measurement.<br> Persisted after power off.<br>
@@ -660,6 +662,7 @@ void ARDUINO_ISR_ATTR az_time_stop_vect();
 int GetCmdStringInt(int bufferindex, int len);
 double GetSerialStringDouble(int bufferindex, int len);
 String GetSerialString(int bufferindex, int len);
+void buildTsqlCommand(double toneHz);
 void GetFileName(int bufferindex, int len);
 void Reset_AZ_Degrees();
 void Reset_EL_Degrees();
@@ -903,6 +906,7 @@ byte lastMatrixColor = 48; // off = 0 ascii
 
 uint32_t TXcenterFreq = 145990000; // in Hertz
 uint32_t RXcenterFreq = 437800000; // in Hertz
+double TSQL = 67; // in Hertz
 int dopplerDelta = 93; // 93 Hz each 10 seconds.
 int dopplerUhfDelta = 130;
 int dopplerRange = 6000; // 6khz total.
@@ -928,6 +932,9 @@ uint8_t radioFMfilt1[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X06, 0X05, 0X01, 0XFD}; // F
 uint8_t radioRXfreq[11] = {0XFE, 0XFE, 0XA2, 0XE0, 0X05, 0X00, 0X00, 0X80, 0X37, 0X04, 0XFD}; // SetTheFrequency 437 800 000 Hz.
 uint8_t radioTXfreq[11] = {0XFE, 0XFE, 0XA2, 0XE0, 0X05, 0X00, 0X00, 0X99, 0X45, 0X01, 0XFD}; // SetTheFrequency 145 990 000 Hz.
 uint8_t radioTestfreq[11] = {0XFE, 0XFE, 0XA2, 0XE0, 0X05, 0X01, 0X01, 0X01, 0X95, 0X12, 0XFD}; // 1295.010.101
+uint8_t radioTSQL[9] = {0XFE, 0XFE, 0XA2, 0XE0, 0X1B, 0X01, 0X06, 0X70, 0XFD};
+uint8_t radioToneOff[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X16, 0X5C, 0X00, 0XFD}; // Tone Type = OFF
+uint8_t radioToneTypeTSQL[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X16, 0X5C, 0X02, 0XFD}; // Tone Type = TSQL
 uint8_t radioToTX[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X1C, 0X00, 0X01, 0XFD}; // Set to TX mode
 uint8_t radioToRX[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X1C, 0X00, 0X00, 0XFD}; // Set to RX mode
 uint8_t radioSmeter[7] = {0XFE, 0XFE, 0XA2, 0XE0, 0X15, 0X02, 0XFD}; // Get S meter level
@@ -1251,6 +1258,8 @@ void setup()
   AZ_MAX_ADC = preferences.getInt("azMaxADC", AZ_CAL_MAX_DEFAULT);
   EL_0_ADC = preferences.getInt("elZeroADC", EL_CAL_0_DEFAULT);
   EL_MAX_ADC = preferences.getInt("elMaxADC", EL_CAL_MAX_DEFAULT);
+
+  TSQL = preferences.getDouble("TSQL", 67);
 
   preferences.end(); // Close the Preferences
 
@@ -3626,6 +3635,22 @@ void BCDarrayFromInt(int value, uint8_t* bcdArray, int arraySize) {
   }
 }
 
+void buildTsqlCommand(double toneHz) {
+  // 1. Convert double to tenths of a Hz (e.g., 103.5 -> 1035)
+  // round() prevents float issues like 88.499999 truncating to 884
+  uint16_t tenths = (uint16_t)round(toneHz * 10.0);
+
+  // 2. Extract each decimal digit
+  uint8_t d100 = (tenths / 1000) % 10; // 100 Hz digit
+  uint8_t d10  = (tenths / 100)  % 10; // 10 Hz digit
+  uint8_t d1   = (tenths / 10)   % 10; // 1 Hz digit
+  uint8_t d01  = tenths % 10;          // 0.1 Hz digit
+
+  // 3. Populate the CI-V command frame (Default IC-9700 address: 0xA2)
+  radioTSQL[6] = (d100 << 4) | d10; // BCD Byte 2
+  radioTSQL[7] = (d1 << 4)   | d01; // BCD Byte 3
+}
+
 int GetCmdStringInt(int bufferindex, int len)
 {
   int i = 0;
@@ -4793,6 +4818,8 @@ void radioSetSimplex(bool on)
   delay(60);
   civ.write(radioDUPoff, 7);
   delay(50);
+  civ.write(radioToneOff, 8);
+  delay(50);
 
   dashbnserialmsg += "Radio Mode set to SIMPLEX";
   radioSimplex = true;
@@ -5939,7 +5966,7 @@ void cmdhandler()  // Command Handler Function
               if (radioSimplex)
               {
                 civ.write(radioAVFO, 7);
-                delay(30);
+                delay(50);
                 civ.write(radioRXfreq, 11);
                 delay(50);
               }else{
@@ -5966,6 +5993,14 @@ void cmdhandler()  // Command Handler Function
                 delay(50);
                 civ.write(radioTXfreq, 11);
                 delay(50);
+                if (TSQL > 0)
+                {
+                  buildTsqlCommand(TSQL);
+                  civ.write(radioTSQL, 9);
+                  delay(50);
+                  civ.write(radioToneTypeTSQL, 8);
+                  delay(50);
+                }
                 civ.write(radio10dbAttenuator, 7);
                 delay(50);
                 civ.write(radioMinRXGain, 8);
@@ -6098,6 +6133,23 @@ void cmdhandler()  // Command Handler Function
             delay(40);
             dashbnserialmsg += "Radio to ZS6HVB.";
           }
+          break;
+          case 69: // DE - TSQL e.g. DE 67
+          {
+            if (cmdbuffer_index > 2)
+            {
+              dashbnserialmsg += "DE? cmd<br />";
+              TSQL = GetSerialStringDouble(3, cmdbuffer_index - 3);
+              preferences.begin("mat", false); // Open Preferences with mat namespace. RW mode (permanent storage).
+              preferences.putDouble("TSQL", TSQL);
+              preferences.end(); // Close the Preferences
+              dashbnserialmsg += "TSQL set to " + String(TSQL, 2) + " Hz.";
+            }else{
+              dashbnserialmsg += "DE? cmd<br />";
+              dashbnserialmsg += "TSQL is " + String(TSQL, 2) + " Hz.";
+            }
+          }
+          break;
         }
       }else{
         dashbnserialmsg += "D? cmd<br />";
