@@ -932,9 +932,11 @@ uint8_t radioFMfilt1[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X06, 0X05, 0X01, 0XFD}; // F
 uint8_t radioRXfreq[11] = {0XFE, 0XFE, 0XA2, 0XE0, 0X05, 0X00, 0X00, 0X80, 0X37, 0X04, 0XFD}; // SetTheFrequency 437 800 000 Hz.
 uint8_t radioTXfreq[11] = {0XFE, 0XFE, 0XA2, 0XE0, 0X05, 0X00, 0X00, 0X99, 0X45, 0X01, 0XFD}; // SetTheFrequency 145 990 000 Hz.
 uint8_t radioTestfreq[11] = {0XFE, 0XFE, 0XA2, 0XE0, 0X05, 0X01, 0X01, 0X01, 0X95, 0X12, 0XFD}; // 1295.010.101
-uint8_t radioTSQL[9] = {0XFE, 0XFE, 0XA2, 0XE0, 0X1B, 0X01, 0X06, 0X70, 0XFD};
-uint8_t radioToneOff[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X16, 0X5C, 0X00, 0XFD}; // Tone Type = OFF
-uint8_t radioToneTypeTSQL[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X16, 0X5C, 0X02, 0XFD}; // Tone Type = TSQL
+uint8_t radioTSQL[10] = {0XFE, 0XFE, 0XA2, 0XE0, 0X1B, 0X01, 0X00, 0X06, 0X70, 0XFD};
+uint8_t radioToneOff[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X16, 0X00, 0X00, 0XFD}; // Tone Type = OFF
+uint8_t radioToneTypeTSQL[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X16, 0X00, 0X02, 0XFD}; // Tone Type = TSQL
+uint8_t radioToneSquelchOn[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X16, 0X43, 0X01, 0XFD}; // Tone Squelch On
+uint8_t radioToneSquelchOff[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X16, 0X43, 0X00, 0XFD}; // Tone Squelch Off
 uint8_t radioToTX[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X1C, 0X00, 0X01, 0XFD}; // Set to TX mode
 uint8_t radioToRX[8] = {0XFE, 0XFE, 0XA2, 0XE0, 0X1C, 0X00, 0X00, 0XFD}; // Set to RX mode
 uint8_t radioSmeter[7] = {0XFE, 0XFE, 0XA2, 0XE0, 0X15, 0X02, 0XFD}; // Get S meter level
@@ -3647,8 +3649,8 @@ void buildTsqlCommand(double toneHz) {
   uint8_t d01  = tenths % 10;          // 0.1 Hz digit
 
   // 3. Populate the CI-V command frame (Default IC-9700 address: 0xA2)
-  radioTSQL[6] = (d100 << 4) | d10; // BCD Byte 2
-  radioTSQL[7] = (d1 << 4)   | d01; // BCD Byte 3
+  radioTSQL[7] = (d100 << 4) | d10; // BCD Byte 2
+  radioTSQL[8] = (d1 << 4)   | d01; // BCD Byte 3
 }
 
 int GetCmdStringInt(int bufferindex, int len)
@@ -4819,6 +4821,8 @@ void radioSetSimplex(bool on)
   civ.write(radioDUPoff, 7);
   delay(50);
   civ.write(radioToneOff, 8);
+  delay(50);
+  civ.write(radioToneSquelchOff, 8);
   delay(50);
 
   dashbnserialmsg += "Radio Mode set to SIMPLEX";
@@ -5996,9 +6000,11 @@ void cmdhandler()  // Command Handler Function
                 if (TSQL > 0)
                 {
                   buildTsqlCommand(TSQL);
-                  civ.write(radioTSQL, 9);
+                  civ.write(radioTSQL, 10);
                   delay(50);
                   civ.write(radioToneTypeTSQL, 8);
+                  delay(50);
+                  civ.write(radioToneSquelchOn, 8);
                   delay(50);
                 }
                 civ.write(radio10dbAttenuator, 7);
